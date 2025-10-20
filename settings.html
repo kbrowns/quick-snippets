@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      padding: 24px;
+      background: #f5f5f5;
+    }
+    h1 { margin-bottom: 24px; color: #333; }
+    .section {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .section h2 {
+      font-size: 16px;
+      margin-bottom: 16px;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .snippets-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .snippet-card {
+      border: 1px solid #e0e0e0;
+      padding: 12px;
+      border-radius: 6px;
+      background: #fafafa;
+    }
+    .snippet-text {
+      font-size: 14px;
+      margin-bottom: 8px;
+      word-wrap: break-word;
+    }
+    .snippet-tags {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      font-size: 11px;
+      padding: 3px 8px;
+      background: #e0e0e0;
+      border-radius: 4px;
+      color: #666;
+    }
+    .tag.primary { background: #2196F3; color: white; }
+    .snippet-actions {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    .btn-primary {
+      background: #2196F3;
+      color: white;
+    }
+    .btn-primary:hover { background: #1976D2; }
+    .btn-danger {
+      background: #f44336;
+      color: white;
+    }
+    .btn-danger:hover { background: #d32f2f; }
+    .btn-secondary {
+      background: #e0e0e0;
+      color: #333;
+    }
+    .btn-secondary:hover { background: #d0d0d0; }
+    input, textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+      font-family: inherit;
+      margin-bottom: 12px;
+    }
+    textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+    label {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 13px;
+      color: #666;
+      font-weight: 500;
+    }
+    .form-group { margin-bottom: 16px; }
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.5);
+      align-items: center;
+      justify-content: center;
+    }
+    .modal.show { display: flex; }
+    .modal-content {
+      background: white;
+      padding: 24px;
+      border-radius: 8px;
+      max-width: 500px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+    .modal-header {
+      margin-bottom: 16px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 16px;
+    }
+    .tags-input-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      margin-bottom: 12px;
+      min-height: 40px;
+      align-items: center;
+    }
+    .tag-chip {
+      background: #e0e0e0;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tag-chip.primary { background: #2196F3; color: white; }
+    .tag-chip button {
+      background: none;
+      border: none;
+      color: inherit;
+      cursor: pointer;
+      padding: 0;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .tag-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      padding: 4px;
+      min-width: 100px;
+      margin: 0;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 40px;
+      color: #999;
+    }
+    .hotkey-input {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .hotkey-input input {
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>Quick Snippets - Settings</h1>
+
+  <div class="section">
+    <h2>Global Hotkey</h2>
+    <div class="hotkey-input">
+      <input type="text" id="hotkey" readonly>
+      <button class="btn-secondary" onclick="recordHotkey()">Change</button>
+    </div>
+    <p style="font-size: 12px; color: #999; margin-top: 8px;">Click "Change" and press your desired key combination</p>
+  </div>
+
+  <div class="section">
+    <h2>Snippets</h2>
+    <button class="btn-primary" onclick="showAddModal()">+ Add Snippet</button>
+    <div id="snippetsList" class="snippets-list" style="margin-top: 16px;"></div>
+  </div>
+
+  <div class="modal" id="editModal">
+    <div class="modal-content">
+      <div class="modal-header" id="modalTitle">Add Snippet</div>
+      <div class="form-group">
+        <label>Text *</label>
+        <textarea id="editText" placeholder="The text to copy"></textarea>
+      </div>
+      <div class="form-group">
+        <label>Tags (press Enter to add)</label>
+        <div class="tags-input-container" id="tagsContainer">
+          <input type="text" class="tag-input" id="tagInput" placeholder="Add tags...">
+        </div>
+        <p style="font-size: 12px; color: #999;">Click a tag to make it primary (shown first in search)</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" onclick="saveSnippet()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+    let data, editingId = null, tags = [], primaryTag = null;
+
+    async function init() {
+      data = await ipcRenderer.invoke('get-data');
+      document.getElementById('hotkey').value = data.settings.hotkey;
+      renderSnippets();
+    }
+
+    function renderSnippets() {
+      const container = document.getElementById('snippetsList');
+      if (!data.snippets.length) {
+        container.innerHTML = '<div class="empty-state">No snippets yet. Click "Add Snippet" to create one.</div>';
+        return;
+      }
+      
+      container.innerHTML = data.snippets.map(s => `
+        <div class="snippet-card">
+          <div class="snippet-text">${escapeHtml(s.text)}</div>
+          <div class="snippet-tags">
+            ${s.tags.map(tag => 
+              `<span class="tag ${tag === s.primaryTag ? 'primary' : ''}">${tag}</span>`
+            ).join('')}
+          </div>
+          <div class="snippet-actions">
+            <button class="btn-secondary" onclick='editSnippet("${s.id}")'>Edit</button>
+            <button class="btn-danger" onclick='deleteSnippet("${s.id}")'>Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function showAddModal() {
+      editingId = null;
+      tags = [];
+      primaryTag = null;
+      document.getElementById('modalTitle').textContent = 'Add Snippet';
+      document.getElementById('editText').value = '';
+      renderTags();
+      document.getElementById('editModal').classList.add('show');
+      document.getElementById('editText').focus();
+    }
+
+    function editSnippet(id) {
+      const snippet = data.snippets.find(s => s.id === id);
+      editingId = id;
+      tags = [...snippet.tags];
+      primaryTag = snippet.primaryTag || null;
+      document.getElementById('modalTitle').textContent = 'Edit Snippet';
+      document.getElementById('editText').value = snippet.text;
+      renderTags();
+      document.getElementById('editModal').classList.add('show');
+    }
+
+    function closeModal() {
+      document.getElementById('editModal').classList.remove('show');
+    }
+
+    function renderTags() {
+      const container = document.getElementById('tagsContainer');
+      const input = document.getElementById('tagInput');
+      
+      container.innerHTML = tags.map(tag => `
+        <div class="tag-chip ${tag === primaryTag ? 'primary' : ''}" onclick="setPrimaryTag('${tag}')">
+          ${tag}
+          <button onclick="event.stopPropagation(); removeTag('${tag}')">×</button>
+        </div>
+      `).join('') + input.outerHTML;
+      
+      const newInput = container.querySelector('.tag-input');
+      newInput.onkeydown = handleTagInput;
+    }
+
+    function handleTagInput(e) {
+      if (e.key === 'Enter' && e.target.value.trim()) {
+        e.preventDefault();
+        const tag = e.target.value.trim().toLowerCase();
+        if (!tags.includes(tag)) {
+          tags.push(tag);
+          if (!primaryTag) primaryTag = tag;
+          renderTags();
+        }
+        e.target.value = '';
+      }
+    }
+
+    function removeTag(tag) {
+      tags = tags.filter(t => t !== tag);
+      if (primaryTag === tag) primaryTag = tags[0] || null;
+      renderTags();
+    }
+
+    function setPrimaryTag(tag) {
+      primaryTag = tag;
+      renderTags();
+    }
+
+    async function saveSnippet() {
+      const text = document.getElementById('editText').value.trim();
+      if (!text) return alert('Text is required');
+
+      if (editingId) {
+        const snippet = data.snippets.find(s => s.id === editingId);
+        snippet.text = text;
+        snippet.tags = tags;
+        snippet.primaryTag = primaryTag;
+      } else {
+        data.snippets.push({
+          id: Date.now().toString(),
+          text,
+          tags,
+          primaryTag,
+          useCount: 0,
+          lastUsed: null
+        });
+      }
+
+      await ipcRenderer.invoke('save-data', data);
+      renderSnippets();
+      closeModal();
+    }
+
+    async function deleteSnippet(id) {
+      if (!confirm('Delete this snippet?')) return;
+      data.snippets = data.snippets.filter(s => s.id !== id);
+      await ipcRenderer.invoke('save-data', data);
+      renderSnippets();
+    }
+
+    let recording = false;
+    function recordHotkey() {
+      if (recording) return;
+      recording = true;
+      const input = document.getElementById('hotkey');
+      input.value = 'Press key combination...';
+      
+      const listener = (e) => {
+        e.preventDefault();
+        const mods = [];
+        if (e.ctrlKey) mods.push('Control');
+        if (e.altKey) mods.push('Alt');
+        if (e.shiftKey) mods.push('Shift');
+        if (e.metaKey) mods.push('Super');
+        
+        const key = e.key === ' ' ? 'Space' : e.key.toUpperCase();
+        if (key.length === 1 || key === 'SPACE') {
+          const hotkey = [...mods, key].join('+');
+          input.value = hotkey;
+          data.settings.hotkey = hotkey;
+          ipcRenderer.invoke('save-data', data);
+          ipcRenderer.send('update-hotkey', hotkey);
+          document.removeEventListener('keydown', listener);
+          recording = false;
+        }
+      };
+      
+      document.addEventListener('keydown', listener);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    init();
+  </script>
+</body>
+</html>

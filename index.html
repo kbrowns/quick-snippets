@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: transparent;
+      overflow: hidden;
+      padding: 16px;
+    }
+    .container {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+      overflow: hidden;
+    }
+    .search-box {
+      padding: 20px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      outline: none;
+    }
+    input:focus { border-color: #2196F3; }
+    .results {
+      max-height: 380px;
+      overflow-y: auto;
+    }
+    .result-item {
+      padding: 12px 20px;
+      cursor: pointer;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .result-item:hover { background: #f5f5f5; }
+    .result-item.selected { background: #e3f2fd; }
+    .result-text {
+      font-size: 14px;
+      color: #333;
+      margin-bottom: 4px;
+      word-wrap: break-word;
+    }
+    .result-tags {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      background: #e0e0e0;
+      border-radius: 4px;
+      color: #666;
+    }
+    .tag.primary { background: #2196F3; color: white; }
+    .empty {
+      padding: 40px;
+      text-align: center;
+      color: #999;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #4CAF50;
+      color: white;
+      padding: 12px 24px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      display: none;
+      z-index: 1000;
+    }
+    .settings-bar {
+      padding: 12px 20px;
+      background: #f9f9f9;
+      border-top: 1px solid #e0e0e0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .link-button {
+      color: #2196F3;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .link-button:hover { text-decoration: underline; }
+    mark { background: #ffeb3b; padding: 0 2px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="search-box">
+      <input type="text" id="search" placeholder="Type to search snippets..." autofocus>
+    </div>
+    <div class="results" id="results"></div>
+    <div class="settings-bar">
+      <label class="checkbox-label">
+        <input type="checkbox" id="autoClose" checked>
+        <span>Auto-close after copy</span>
+      </label>
+      <a href="#" class="link-button" id="manageLink">Manage Snippets</a>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+    let data, filtered, selectedIndex = 0;
+
+    async function init() {
+      data = await ipcRenderer.invoke('get-data');
+      document.getElementById('autoClose').checked = data.settings.autoCloseAfterCopy;
+      render();
+    }
+
+    function fuzzyMatch(text, query) {
+      text = text.toLowerCase();
+      query = query.toLowerCase();
+      let textIdx = 0;
+      for (let char of query) {
+        textIdx = text.indexOf(char, textIdx);
+        if (textIdx === -1) return false;
+        textIdx++;
+      }
+      return true;
+    }
+
+    function highlight(text, query) {
+      if (!query) return text;
+      const regex = new RegExp(`(${query.split('').join('.*?')})`, 'i');
+      return text.replace(regex, '<mark>$1</mark>');
+    }
+
+    function search(query) {
+      if (!query) {
+        filtered = data.snippets;
+      } else {
+        filtered = data.snippets.filter(s => 
+          fuzzyMatch(s.text, query) || s.tags.some(t => fuzzyMatch(t, query))
+        );
+        
+        // Sort: primary tag match first, then by text match quality
+        filtered.sort((a, b) => {
+          const aExact = a.primaryTag?.toLowerCase() === query.toLowerCase();
+          const bExact = b.primaryTag?.toLowerCase() === query.toLowerCase();
+          if (aExact && !bExact) return -1;
+          if (!aExact && bExact) return 1;
+          return 0;
+        });
+      }
+      selectedIndex = 0;
+      render(query);
+    }
+
+    function render(query = '') {
+      const container = document.getElementById('results');
+      
+      if (!filtered.length) {
+        container.innerHTML = '<div class="empty">No snippets found</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map((snippet, i) => `
+        <div class="result-item ${i === selectedIndex ? 'selected' : ''}" data-index="${i}">
+          <div class="result-text">${highlight(snippet.text, query)}</div>
+          <div class="result-tags">
+            ${snippet.tags.map(tag => 
+              `<span class="tag ${tag === snippet.primaryTag ? 'primary' : ''}">${tag}</span>`
+            ).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('.result-item').forEach(el => {
+        el.onclick = () => copySnippet(parseInt(el.dataset.index));
+      });
+    }
+
+    async function copySnippet(index) {
+      const snippet = filtered[index];
+      await ipcRenderer.invoke('copy-to-clipboard', snippet.text);
+      
+      showToast(`✓ Copied: ${snippet.text.slice(0, 50)}${snippet.text.length > 50 ? '...' : ''}`);
+      
+      // Update usage stats
+      snippet.lastUsed = new Date().toISOString();
+      snippet.useCount = (snippet.useCount || 0) + 1;
+      await ipcRenderer.invoke('save-data', data);
+
+      if (document.getElementById('autoClose').checked) {
+        setTimeout(() => ipcRenderer.send('hide-window'), 800);
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.style.display = 'block';
+      setTimeout(() => toast.style.display = 'none', 2000);
+    }
+
+    document.getElementById('search').oninput = (e) => search(e.target.value);
+
+    document.getElementById('autoClose').onchange = async (e) => {
+      data.settings.autoCloseAfterCopy = e.target.checked;
+      await ipcRenderer.invoke('save-data', data);
+    };
+
+    document.getElementById('manageLink').onclick = (e) => {
+      e.preventDefault();
+      ipcRenderer.send('hide-window');
+      require('electron').ipcRenderer.send('show-settings');
+    };
+
+    document.onkeydown = (e) => {
+      if (e.key === 'Escape') {
+        ipcRenderer.send('hide-window');
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selectedIndex = Math.min(selectedIndex + 1, filtered.length - 1);
+        render(document.getElementById('search').value);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selectedIndex = Math.max(selectedIndex - 1, 0);
+        render(document.getElementById('search').value);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (filtered.length) copySnippet(selectedIndex);
+      } else if (e.ctrlKey && e.key === 'c' && document.activeElement.id === 'search') {
+        e.preventDefault();
+        if (filtered.length) copySnippet(selectedIndex);
+      }
+    };
+
+    ipcRenderer.on('focus-search', () => {
+      document.getElementById('search').value = '';
+      document.getElementById('search').focus();
+      search('');
+    });
+
+    ipcRenderer.on('data-updated', (_, newData) => {
+      data = newData;
+      search(document.getElementById('search').value);
+    });
+
+    init();
+  </script>
+</body>
+</html>
